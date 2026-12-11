@@ -1,6 +1,7 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isNotFound } from "@open-cr-agent/core/internal";
+import { parseJson } from "@open-cr-agent/core";
+import { compareText, isNotFound } from "@open-cr-agent/core/internal";
 import { z } from "zod";
 import { ConfigError } from "../config/cli-config.js";
 import { ocraConfigDir } from "../config/user-dir.js";
@@ -46,13 +47,7 @@ export async function readAllowed(dir: string): Promise<AllowedPlugin[]> {
     if (isNotFound(error)) return [];
     throw error;
   }
-  let data: unknown;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    data = undefined;
-  }
-  const parsed = fileSchema.safeParse(data);
+  const parsed = fileSchema.safeParse(parseJson(text));
   if (!parsed.success) {
     throw new ConfigError(
       `${join(dir, "plugins.json")} is invalid; allow the plugins again or remove it`,
@@ -64,7 +59,7 @@ export async function readAllowed(dir: string): Promise<AllowedPlugin[]> {
 export async function writeAllowed(dir: string, plugins: readonly AllowedPlugin[]): Promise<void> {
   await ensureDir(dir);
   const path = join(dir, "plugins.json");
-  const sorted = [...plugins].sort((a, b) => (a.name < b.name ? -1 : 1));
+  const sorted = [...plugins].sort((a, b) => compareText(a.name, b.name));
   await writeFile(path, `${JSON.stringify({ plugins: sorted }, null, 2)}\n`, { mode: 0o600 });
   // writeFile keeps the mode of a file that already exists.
   await chmod(path, 0o600);

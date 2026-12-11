@@ -1,24 +1,28 @@
-import { parseArgs } from "node:util";
 import {
   MEND_LEVELS,
   type MendLevel,
   type MendResult,
   mendFindingsSchema,
-  mendResultSchema,
   mendStateSchema,
 } from "@open-cr-agent/cloud-contract";
-import { treeSitterSyntax } from "@open-cr-agent/code-graph";
-import { addUsage, emptyUsage, type Usage } from "@open-cr-agent/core";
-import { type MendRound, mendRound, type StoredFinding } from "@open-cr-agent/core/internal";
+import { squeeze } from "@open-cr-agent/core";
+import type { StoredFinding } from "@open-cr-agent/core/internal";
 import { EXIT } from "../io/exit.js";
+import { parseArgs } from "../io/parse-args.js";
 import { forTerminal } from "../io/terminal.js";
 import { UsageError } from "../io/usage-error.js";
 import { changeOf } from "./change-flags.js";
-import { expectedHead, maxCost, readJsonInput, storedFinding } from "./fix-input.js";
+import {
+  expectedHead,
+  maxCost,
+  readInstructions,
+  readJsonInput,
+  storedFinding,
+} from "./fix-input.js";
+import { runMendRound } from "./mend-round.js";
 import { parseLocalTarget, type ReviewArgs } from "./review/args.js";
 import type { ReviewDeps } from "./review/deps.js";
-import { startRuntime } from "./review/execute-run.js";
-import { type ReviewIo, resolveRun } from "./review/resolve-run.js";
+import type { ReviewIo } from "./review/resolve-run.js";
 
 export const MEND_USAGE = `Usage: ocra mend (--pr <n> | --mr <n> | --from <ref> [--to <ref>] | --commit <sha>)
                  (--findings <file|-> | --checks | --conflicts) [options]
@@ -72,6 +76,9 @@ Options:
   --protect <glob>    A path no round may edit, besides the built-in ones
                       (CI configuration, .ocra/, manifests, migrations,
                       generated files); repeatable
+  --instructions <file> The maintainers' instructions for every fix here
+                      (house style, what to leave alone), at most 4000
+                      characters; they never widen what a fix may edit
   --pr <n>            The GitHub pull request (needs GITHUB_TOKEN)
   --repo <owner/name> Its repository (default: GITHUB_REPOSITORY or origin)
   --mr <n>            The GitLab merge request (needs GITLAB_TOKEN)
@@ -94,7 +101,6 @@ to; 2 usage, input or configuration errors, or a runtime that cannot start.
 const MAX_FINDINGS_BYTES = 2 * 1024 * 1024;
 const MAX_STATE_BYTES = 256 * 1024;
 const MAX_PROTECTED = 100;
-const MAX_CHECK_NAME_CHARS = 200;
 
 export async function mendCommand(argv: string[], io: ReviewIo, deps: ReviewDeps): Promise<number> {
   const { values } = parseArgs({
@@ -109,6 +115,7 @@ export async function mendCommand(argv: string[], io: ReviewIo, deps: ReviewDeps
       state: { type: "string" },
       head: { type: "string" },
       protect: { type: "string", multiple: true },
+      instructions: { type: "string" },
       pr: { type: "string" },
       repo: { type: "string" },
       mr: { type: "string" },
@@ -149,6 +156,7 @@ export async function mendCommand(argv: string[], io: ReviewIo, deps: ReviewDeps
   if (values.config === "") throw new UsageError("--config needs a file");
   if (values.state === "" || values.state === "-") throw new UsageError("--state needs a file");
   const maxCostUsd = maxCost(values["max-cost-usd"]);
+  const instructions = await readInstructions(values.instructions, deps);
   const findings = values.findings
     ? (
         await readJsonInput(values.findings, deps, {
@@ -175,43 +183,30 @@ export async function mendCommand(argv: string[], io: ReviewIo, deps: ReviewDeps
     ...change,
     ...(values.config !== undefined ? { configFile: values.config } : {}),
   };
-  const run = await resolveRun(reviewArgs, io, deps, { logged: false });
-  const { runtime, stopCloud } = await startRuntime(run, deps, {});
-  const stopListening = deps.onInterrupt?.(() => run.interrupt.abort());
-  let usage: Usage = emptyUsage();
-  try {
-    const limit = maxCostUsd ?? run.config.maxCostUsd;
-    const round = await mendRound({
+  const ran = await runMendRound(
+    reviewArgs,
+    {
       findings,
       ...(values.checks ? { checks: true } : {}),
       ...(values.conflicts ? { conflicts: true } : {}),
-      vcs: run.vcs,
-      runtime,
-      syntax: treeSitterSyntax(),
       level,
-      effort: run.config.effort,
-      roles: run.config.roles,
       protectedPaths,
       ...(state ? { state } : {}),
       ...(head !== undefined ? { expectedHead: head } : {}),
-      ...(limit !== undefined ? { maxCostUsd: limit } : {}),
-      signal: run.interrupt.signal,
-      onUsage: (spent) => (usage = addUsage(usage, spent)),
-    });
-    if (run.interrupt.signal.aborted) return EXIT.interrupted;
-    for (const warning of round.warnings) run.warn(warning);
-    const result = mendResultSchema.parse(resultOf(round, usage));
-    if (values.json) io.out.write(`${JSON.stringify(result)}\n`);
-    else for (const line of itemLines(result, findings)) io.out.write(`${line}\n`);
-    io.err.write(`[ocra] ${said(result)}; $${usage.costUsd.toFixed(4)}\n`);
-    return result.outcome === "head_moved" || result.outcome === "not_writable"
-      ? EXIT.notCommitted
-      : EXIT.ok;
-  } finally {
-    stopListening?.();
-    stopCloud();
-    await runtime.dispose?.();
-  }
+      ...(maxCostUsd !== undefined ? { maxCostUsd } : {}),
+      ...(instructions ? { instructions } : {}),
+    },
+    io,
+    deps,
+  );
+  if (ran === "interrupted") return EXIT.interrupted;
+  const { result, usage } = ran;
+  if (values.json) io.out.write(`${JSON.stringify(result)}\n`);
+  else for (const line of itemLines(result, findings)) io.out.write(`${line}\n`);
+  io.err.write(`[ocra] ${said(result)}; $${usage.costUsd.toFixed(4)}\n`);
+  return result.outcome === "head_moved" || result.outcome === "not_writable"
+    ? EXIT.notCommitted
+    : EXIT.ok;
 }
 
 function levelOf(value: string | undefined): MendLevel {
@@ -221,45 +216,16 @@ function levelOf(value: string | undefined): MendLevel {
   return level;
 }
 
-function resultOf(round: MendRound, usage: Usage): MendResult {
-  return {
-    headSha: round.headSha,
-    outcome: round.outcome,
-    stopped: round.stopped ?? null,
-    commitSha: round.sha ?? null,
-    mergeParent: round.mergeParent ?? null,
-    items: round.items.map((item) => ({
-      fingerprint: item.id,
-      check: item.check?.slice(0, MAX_CHECK_NAME_CHARS) ?? null,
-      conflict: item.conflict ?? null,
-      resolved: item.resolved ?? null,
-      regions: (item.regions ?? []).map((r) => ({
-        line: r.line,
-        ours: r.ours.join("\n"),
-        theirs: r.theirs.join("\n"),
-        resolved: r.lines.join("\n"),
-      })),
-      outcome: item.outcome,
-      reason: item.reason ?? null,
-      cause: item.cause ?? null,
-      edits: (item.edits ?? []).map((e) => ({ ...e })),
-    })),
-    state: round.state,
-    usage,
-  };
-}
-
 function itemLines(result: MendResult, findings: readonly StoredFinding[]): string[] {
   const file = new Map(findings.map((f) => [f.fingerprint, f.file]));
   return result.items.map((item) => {
     const where = item.edits[0]
       ? `${item.edits[0].path}:${item.edits[0].startLine}-${item.edits[0].endLine}`
       : item.conflict !== null
-        ? `conflict ${item.conflict.replace(/\s+/g, " ")}`
+        ? `conflict ${squeeze(item.conflict)}`
         : (file.get(item.fingerprint) ?? "");
     const why = item.reason ? ` (${item.reason}${item.cause ? `: ${item.cause}` : ""})` : "";
-    const what =
-      item.check === null ? where : `check ${item.check.replace(/\s+/g, " ")} ${where}`.trimEnd();
+    const what = item.check === null ? where : `check ${squeeze(item.check)} ${where}`.trimEnd();
     return `${item.outcome}${why}  ${forTerminal(what)}  ${item.fingerprint}`;
   });
 }

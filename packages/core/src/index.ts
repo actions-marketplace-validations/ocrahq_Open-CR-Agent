@@ -84,6 +84,7 @@ export {
 } from "./errors.js";
 export { FIX_REJECTIONS, type FixRejection } from "./fix/check.js";
 export type { FixSummary } from "./fix/propose.js";
+export { parseJson } from "./json.js";
 export type { JudgeDecisions } from "./judge/judge.js";
 export type { Learning, LearningSource, LearningUse } from "./knowledge/learning.js";
 export type { SkippedCell, SkipReason } from "./matrix/matrix.js";
@@ -210,6 +211,7 @@ export {
   textToolResults,
 } from "./runtime/text-tools.js";
 export { readTools, reviewTools } from "./runtime/tools.js";
+export type { ChangeAnalyzer, SourceFile } from "./sarif/analyze.js";
 export type { AnalyzerEvidenceUse } from "./sarif/evidence.js";
 export { parseSarifLog, SarifError, type SarifLog } from "./sarif/schema.js";
 export type { ExclusionReason, SelectionPolicy } from "./select/select.js";
@@ -222,6 +224,8 @@ export {
   type TaskState,
   type TaskTracker,
 } from "./task/linked-task.js";
+export { clip, squeeze } from "./text.js";
+export { estimateTokens } from "./tokens.js";
 export type {
   ChangeChecks,
   ChangeCommit,
@@ -235,5 +239,5 @@ export type {
   RoundNoteItem,
   VcsAdapter,
 } from "./vcs.js";
-export type { RefutedFinding } from "./verify/verify.js";
+export type { Recalibration, RefutedFinding } from "./verify/verify.js";
 export type { Walkthrough } from "./walkthrough/walkthrough.js";

@@ -1,7 +1,7 @@
-import { parseArgs } from "node:util";
 import { OcraError } from "@open-cr-agent/core";
 import { answerMention } from "@open-cr-agent/core/internal";
 import { EXIT } from "../io/exit.js";
+import { parseArgs } from "../io/parse-args.js";
 import { forTerminal } from "../io/terminal.js";
 import { UsageError } from "../io/usage-error.js";
 import { changeOf } from "./change-flags.js";
@@ -12,7 +12,7 @@ import { type ReviewIo, resolveRun } from "./review/resolve-run.js";
 
 export const REPLY_USAGE = `Usage: ocra reply (--pr <n> | --mr <n>) --comment <id> [options]
 
-Answers a comment that mentions @ocra on a pull or merge request, in its
+Answers a comment that mentions @ocra-cloud on a pull or merge request, in its
 thread, with one helper model call. It answers only someone with write
 access, once per comment, and never a comment someone else edited; for
 anything else it says why on stderr and exits 0.

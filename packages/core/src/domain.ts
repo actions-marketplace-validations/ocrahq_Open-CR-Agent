@@ -1,7 +1,19 @@
 import { z } from "zod";
 
-export const severitySchema = z.enum(["critical", "warning", "suggestion"]);
+// The most severe first: the order every list of findings and every count
+// by severity follows.
+export const SEVERITIES = ["critical", "warning", "suggestion"] as const;
+export const severitySchema = z.enum(SEVERITIES);
 export type Severity = z.infer<typeof severitySchema>;
+
+// Sorts the more severe first.
+export function compareSeverity(a: Severity, b: Severity): number {
+  return SEVERITIES.indexOf(a) - SEVERITIES.indexOf(b);
+}
+
+export function severityAtLeast(severity: Severity, floor: Severity): boolean {
+  return compareSeverity(severity, floor) <= 0;
+}
 
 // A finding in a report is new or reported before; fixed and dismissed
 // earlier findings are listed separately (report.rereview).
@@ -135,7 +147,7 @@ export interface ChangeRequest {
   // Someone entitled to overrule the verdict did so for this head commit:
   // a blocking verdict then no longer fails the run. The verdict is kept.
   override?: { by: string; reason: string };
-  // `@ocra remember <note>` comments from people with write access: what
+  // `@ocra-cloud remember <note>` comments from people with write access: what
   // they want future reviews to know (ADR-0040). `ref` names the comment.
   remember?: { by: string; note: string; ref: string }[];
   // Findings of the earlier review that someone with write access declined

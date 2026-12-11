@@ -6,6 +6,81 @@ Entries come from the changesets in `.changeset/`, one per pull request that cha
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-04
+
+A review can run Semgrep on the files it reviews and show the reviewers the results as evidence, and `ocra ship` no longer ships a branch whose review failed. The Action's new tag is `ocrahq/Open-CR-Agent@v0.31.0`.
+
+### Added
+
+- `analyzers.semgrep` in `.ocra/config.json`: a review runs Semgrep on the files it reviews, with rules that ship with the CLI, and shows the reviewers the results as evidence. Semgrep must be installed; it reads nothing from the repository but the files' text and reaches no network.
+- `ReviewOptions.analyzers` and the `ChangeAnalyzer` contract, for an analyzer a review runs itself.
+- A pull or merge request's summary lists, under Coverage and cost, each analyzer whose results the reviewers were given.
+
+### Fixed
+
+- A refused argument is named in plain words (`Unknown option: --nope`, `--from needs a value`) instead of the argument parser's own message, on every command.
+- `ocra ship` stops before fixing, committing, pushing, or opening a change request when its review fails or is incomplete, instead of shipping an unreviewed branch as reviewed.
+- `ocra stack sync` keeps a local branch and its child links when its tip cannot be verified against the merged pull or merge request's source commit.
+
+## [0.30.0] - 2026-12-02
+
+### Changed
+
+- `ocra init` writes a workflow that pins the Action to v0.29.1.
+- A critical finding stays critical only when Verify also finds its consequence critical (crash or outage on a real path, data loss, exploitable vulnerability, exposed secret); otherwise it becomes a warning. The judge no longer raises findings to critical (ADR-0088).
+
+## [0.29.1] - 2026-12-02
+
+### Changed
+
+- On the Messages wire, the security reviewer also stores its prompt for the cache from a task's second request on, not its first (ADR-0087).
+
+### Fixed
+
+- A model answer with bracketed prose before its JSON (such as `[1]`) no longer fails to parse, so a fix's check is no longer reported as unchecked for it.
+- `ocra` exits as soon as a review relayed live to ocra Cloud ends, instead of waiting up to five seconds on the relay's closing deadline.
+- A GitHub or GitLab 5xx outage on a request safe to repeat is retried for about half a minute (waits of 2, 4, 8 and 16 s) instead of three tries in three seconds, so a short outage no longer fails a finished review at the summary comment's update.
+
+## [0.29.0] - 2026-11-30
+
+### Added
+
+- `estimateTokens` in `@open-cr-agent/core`: the token estimate the plan, the bundle sizes and the direct runtime's window share.
+- `squeeze` in `@open-cr-agent/core`: a text with every run of whitespace as one space and none at either end.
+
+### Changed
+
+- Comment commands and questions are spelled `@ocra-cloud` (`@ocra-cloud review`, `@ocra-cloud remember`, …). `@ocra` and `/ocra` still work but are deprecated. `ocra init --github` writes a comment workflow that takes all three.
+- A finding's title in the progress lines and a check's or conflict's name in `ocra mend` and `ocra ship` lose leading and trailing whitespace.
+
+## [0.28.0] - 2026-11-30
+
+### Added
+
+- When a coding agent ran the review, ocra names it after itself, as `ocra · Codex`, in the summary comment's heading, under each inline comment and at the start of the check's title. The `codex` runtime names Codex. A runtime names its agent with the new `AgentRuntime.agent`, and `ReviewReport.agent` carries it.
+- `ocra mend --instructions <file>` gives every fix of a round the repository maintainers' instructions, within the fixer's rules; `MAX_FIX_INSTRUCTIONS` in the contract.
+- `ocra ship` (beta) takes the current branch to ready to merge. It reviews the branch's commits since the trunk, fixes the critical findings and warnings it can, commits the fixes and pushes the branch (each after 3 seconds in which Esc cancels, or at once with `--yes`), and opens a draft pull or merge request. Then it watches it: each new head with failed checks or conflicts gets one round of `ocra mend`, pushed as one commit. The watch ends when the change request merges or closes, after 7 days, on `ocra ship stop`, or at the loop's caps. `ocra ship <n>` watches a change request already open. ocra never approves, merges or force-pushes.
+- `clip(text, max)` in `@open-cr-agent/core`: a text cut to at most `max` characters, ellipsis included, never through a surrogate pair.
+- `parseJson(text)` in `@open-cr-agent/core`: the value a JSON text holds, or undefined when the text is not JSON.
+- `ReviewerDefinition.firstAnswerUsuallyFinal` and `AgentTaskSpec.firstAnswerUsuallyFinal`: a reviewer whose tasks nearly always end at their first answer.
+
+### Changed
+
+- `ocra init` writes a workflow that pins the Action to v0.27.0.
+- A report lists the findings of one severity by path in code unit order, as git orders paths (`Makefile` before `docs/`), on every machine. The order used to follow the locale of the process.
+- A text cut to a limit (a finding's title, body and evidence, a quoted provider error) now holds the limit with its ellipsis: it used to be one character longer.
+- On the Messages wire, the agents-md and performance reviewers store their prompt for the cache from a task's second request on, not its first (ADR-0084).
+
+### Fixed
+
+- `ocra init --github` uses the single supported key required by the declared providers in the retained configuration's active model chains, without requiring its value in the shell.
+
+### Security
+
+- Refresh the container base with Debian's fixes for Perl and APT.
+- Update npm in the container image to remove vulnerable bundled dependencies.
+- Omit build-only dependencies from source-built container images.
+
 ## [0.27.0] - 2026-11-24
 
 ### Added
@@ -855,7 +930,12 @@ Known limitations: recall is the weak point (the [quality page](https://ocra.maj
 
 - Agents cannot write files, run commands or browse; likely secret files cannot be read; configuration comes from the base branch; text from the change is fenced off in every prompt.
 
-[Unreleased]: https://github.com/jma49/Open-CR-Agent/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/jma49/Open-CR-Agent/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/jma49/Open-CR-Agent/compare/v0.30.0...v0.31.0
+[0.30.0]: https://github.com/jma49/Open-CR-Agent/compare/v0.29.1...v0.30.0
+[0.29.1]: https://github.com/jma49/Open-CR-Agent/compare/v0.29.0...v0.29.1
+[0.29.0]: https://github.com/jma49/Open-CR-Agent/compare/v0.28.0...v0.29.0
+[0.28.0]: https://github.com/jma49/Open-CR-Agent/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/jma49/Open-CR-Agent/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/jma49/Open-CR-Agent/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/jma49/Open-CR-Agent/compare/v0.24.1...v0.25.0

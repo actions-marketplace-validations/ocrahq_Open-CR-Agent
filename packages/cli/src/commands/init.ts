@@ -1,11 +1,11 @@
 import { lstat, readFile } from "node:fs/promises";
-import { parseArgs } from "node:util";
 import { configSchema } from "@open-cr-agent/cloud-contract";
-import { errorMessage, parseModel } from "@open-cr-agent/core";
+import { parseModel } from "@open-cr-agent/core";
 import { findRepositoryRoot } from "@open-cr-agent/vcs-local/internal";
 import { agentChains } from "../config/cli-config.js";
 import { EXIT } from "../io/exit.js";
 import type { Output } from "../io/output.js";
+import { parseArgs } from "../io/parse-args.js";
 import { resolveRepositoryFile, writeRepositoryFile } from "../io/repository-file.js";
 import { UsageError } from "../io/usage-error.js";
 import { commandsWorkflowFor } from "./init/commands-workflow.js";
@@ -25,8 +25,8 @@ Options:
   --github           Also write ${WORKFLOW_PATH}: members' pull requests
                      are reviewed on every push, anyone else's when a
                      maintainer adds the ${REVIEW_LABEL} label; and
-                     ${COMMANDS_PATH}: "@ocra review" reviews
-                     a pull request again, other @ocra mentions are answered
+                     ${COMMANDS_PATH}: "@ocra-cloud review" reviews
+                     a pull request again, other @ocra-cloud mentions are answered
   --same-repo-only   With --github, a pull_request workflow instead: it
                      skips pull requests from forks
   --provider <name>  ${PRESETS.map((p) => p.name).join(", ")}; by default the first key found
@@ -98,22 +98,18 @@ export async function initCommand(
 }
 
 function parse(argv: string[]) {
-  try {
-    return parseArgs({
-      args: argv,
-      allowPositionals: true,
-      strict: true,
-      options: {
-        github: { type: "boolean" },
-        "same-repo-only": { type: "boolean" },
-        provider: { type: "string" },
-        force: { type: "boolean" },
-        help: { type: "boolean", short: "h" },
-      },
-    });
-  } catch (error) {
-    throw new UsageError(errorMessage(error));
-  }
+  return parseArgs({
+    args: argv,
+    allowPositionals: true,
+    strict: true,
+    options: {
+      github: { type: "boolean" },
+      "same-repo-only": { type: "boolean" },
+      provider: { type: "string" },
+      force: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
 }
 
 function configWritten({ preset, found, others }: Choice): string {
@@ -155,7 +151,7 @@ const WORKFLOW_SCOPE: Record<WorkflowKind, string> = {
 };
 
 const COMMANDS_SCOPE =
-  "a comment @ocra review by someone who can write reviews the pull request again, and ocra answers any other @ocra mention in its thread.";
+  "a comment @ocra-cloud review by someone who can write reviews the pull request again, and ocra answers any other @ocra-cloud mention in its thread.";
 
 function githubNext(kind: WorkflowKind, keyEnv: string, written: readonly string[]): string {
   const steps = [

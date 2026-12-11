@@ -352,6 +352,9 @@ export const configSchema: z.ZodObject<{
     learnings: z.ZodDefault<z.ZodObject<{
         requireReview: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strict>>;
+    analyzers: z.ZodDefault<z.ZodObject<{
+        semgrep: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strict>>;
     include: z.ZodDefault<z.ZodArray<z.ZodString>>;
     exclude: z.ZodDefault<z.ZodArray<z.ZodString>>;
     runtime: z.ZodOptional<z.ZodUnion<[z.ZodEnum<{
@@ -881,6 +884,9 @@ export const MAX_FIELD = 4096;
 
 // @public
 export const MAX_FINDINGS = 200;
+
+// @public
+export const MAX_FIX_INSTRUCTIONS = 4000;
 
 // @public
 export const MAX_GENERATED_FILES = 20;

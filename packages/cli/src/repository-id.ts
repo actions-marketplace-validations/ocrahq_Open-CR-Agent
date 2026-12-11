@@ -21,12 +21,32 @@ export function repositoryOfWebUrl(url: string): string | undefined {
 export async function originRepository(root: string): Promise<string> {
   let url: string;
   try {
-    const { stdout } = await run("git", ["-C", root, "remote", "get-url", "origin"], {
-      timeout: 10_000,
-    });
-    url = stdout.trim();
+    const { stdout } = await run(
+      "git",
+      ["-C", root, "config", "--null", "--get-all", "remote.origin.url"],
+      { timeout: 10_000 },
+    );
+    const urls = stdout.slice(0, -1).split("\0");
+    url = urls[urls.lastIndexOf("") + 1]?.trim() ?? "";
   } catch {
     return root;
   }
-  return normaliseRemote(url) ?? url.toLowerCase();
+  if (isRemoteAlias(url)) {
+    const expanded = await run("git", ["-C", root, "remote", "get-url", "origin"], {
+      timeout: 10_000,
+    }).catch(() => undefined);
+    url = expanded?.stdout.trim() || url;
+  }
+  return normaliseRemote(url) ?? (url ? url.toLowerCase() : root);
+}
+
+function isRemoteAlias(url: string): boolean {
+  if (/^[a-z]:[\\/]/i.test(url)) return false;
+  const host = /^(?:[^@:\s/\\]+@)?([^:/\s\\]+):(?!\/\/).+/.exec(url)?.[1];
+  return (
+    host !== undefined &&
+    !host.includes(".") &&
+    !host.startsWith("[") &&
+    host.toLowerCase() !== "localhost"
+  );
 }

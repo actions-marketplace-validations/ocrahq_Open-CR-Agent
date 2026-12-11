@@ -82,7 +82,8 @@ export class DirectRuntime implements AgentRuntime {
   constructor(options: DirectRuntimeOptions) {
     this.options = options;
     this.tools = [...reviewTools, ...options.tools];
-    this.fetch = this.recorded(options.fetch ?? proxiedFetch(options.env));
+    const send = options.fetch ?? proxiedFetch(options.env);
+    this.fetch = this.recorded((input, init) => send(input, { ...init, redirect: "error" }));
     const { temperature, seed } = options.sampling ?? {};
     this.sampling = {
       ...(temperature === undefined ? {} : { temperature }),
@@ -144,6 +145,7 @@ export class DirectRuntime implements AgentRuntime {
       system: spec.systemPrompt,
       user: spec.userPrompt,
       ...(spec.sharedPrefixes ? { shared: spec.sharedPrefixes } : {}),
+      ...(spec.firstAnswerUsuallyFinal ? { firstAnswerUsuallyFinal: true } : {}),
       tools: spec.toolset ? [...readTools, ...spec.toolset.tools] : this.tools,
       context: spec.context,
       maxSteps: MAX_AGENT_STEPS,

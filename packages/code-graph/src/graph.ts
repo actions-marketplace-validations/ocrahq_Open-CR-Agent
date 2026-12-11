@@ -1,5 +1,6 @@
 import type { FileSymbols, ReferenceIndex, SymbolReference } from "@open-cr-agent/core";
-import { mapWithConcurrency } from "@open-cr-agent/core/internal";
+import { parseJson } from "@open-cr-agent/core";
+import { compareText, mapWithConcurrency } from "@open-cr-agent/core/internal";
 import { z } from "zod";
 import { languageOf } from "./languages.js";
 import { parseSymbols } from "./parse.js";
@@ -64,7 +65,7 @@ export async function updateGraph(
   const symbols = new Map<string, FileSymbols>();
   const skipped: GraphUpdate["skipped"] = [];
   const toParse = new Map<string, TreeEntry>();
-  const sorted = [...tree].sort((a, b) => compare(a.path, b.path));
+  const sorted = [...tree].sort((a, b) => compareText(a.path, b.path));
   for (const entry of sorted) {
     const spec = languageOf(entry.path);
     if (!spec) continue;
@@ -104,7 +105,7 @@ export async function updateGraph(
     files.delete(path);
     skipped.push({ path, reason });
   }
-  skipped.sort((a, b) => compare(a.path, b.path));
+  skipped.sort((a, b) => compareText(a.path, b.path));
   return {
     graph: { parser: VERSION, ...optional("revision", options.revision), files, symbols },
     parsed: toParse.size - failed.size,
@@ -163,11 +164,11 @@ const graphSchema = z.object({
 // Deterministic: the same graph always serializes to the same text, so
 // stored graphs dedupe and diff.
 export function serializeGraph(graph: CodeGraph): string {
-  const files = [...graph.files].sort(([a], [b]) => compare(a, b));
+  const files = [...graph.files].sort(([a], [b]) => compareText(a, b));
   const used = new Set(files.map(([, key]) => key));
   const symbols = [...graph.symbols]
     .filter(([key]) => used.has(key))
-    .sort(([a], [b]) => compare(a, b))
+    .sort(([a], [b]) => compareText(a, b))
     .map(([key, s]): [string, StoredSymbols] => [key, toStored(s)]);
   return JSON.stringify({
     format: GRAPH_FORMAT,
@@ -180,13 +181,7 @@ export function serializeGraph(graph: CodeGraph): string {
 
 // Undefined for text that is not a graph of a format this version reads.
 export function parseGraph(text: string): CodeGraph | undefined {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-  const parsed = graphSchema.safeParse(json);
+  const parsed = graphSchema.safeParse(parseJson(text));
   if (!parsed.success) return undefined;
   const { parser, revision, files, symbols } = parsed.data;
   return {
@@ -195,10 +190,6 @@ export function parseGraph(text: string): CodeGraph | undefined {
     files: new Map(files),
     symbols: new Map(symbols.map(([key, s]) => [key, fromStored(s)])),
   };
-}
-
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {

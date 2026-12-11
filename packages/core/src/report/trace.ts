@@ -1,3 +1,4 @@
+import { emptyUsage } from "../agent/usage.js";
 import type { AttemptRecord, Usage } from "../contracts.js";
 import type { Finding, Severity } from "../domain.js";
 import type { JudgeDecisions } from "../judge/judge.js";
@@ -110,6 +111,7 @@ export class TraceRecorder {
   private readonly reported = new Map<string, Reported>();
   private readonly outside: TraceFinding[] = [];
   private readonly refuted = new Map<string, string | undefined>();
+  private readonly lowered = new Map<string, NonNullable<TraceFinding["recalibrated"]>>();
   private judgement: JudgeDecisions | undefined;
 
   private readonly now: () => number;
@@ -174,6 +176,7 @@ export class TraceRecorder {
         return;
       case "verification_finished":
         for (const r of event.refuted) this.refuted.set(r.fingerprint, r.reason);
+        for (const { fingerprint, ...r } of event.recalibrated) this.lowered.set(fingerprint, r);
         return;
       case "judge_finished":
         this.judgement = event.judgement;
@@ -223,7 +226,7 @@ export class TraceRecorder {
       ending: attempt.ending ?? "done",
       read: attempt.read,
       searches: attempt.searched.length,
-      usage: attempt.usage ?? { ...ZERO },
+      usage: attempt.usage ?? emptyUsage(),
     });
     this.attempts.set(taskId, list);
   }
@@ -244,7 +247,8 @@ export class TraceRecorder {
     const final = new Map(kept.map((f) => [f.fingerprint, f]));
     const judged = judgedFates(this.judgement);
     const traced = [...this.reported.values()].map(({ finding, taskId, atMs }) => {
-      const recalibrated = judged.recalibrated.get(finding.fingerprint);
+      const recalibrated =
+        judged.recalibrated.get(finding.fingerprint) ?? this.lowered.get(finding.fingerprint);
       return {
         ...findingFields(final.get(finding.fingerprint) ?? finding),
         taskId,
@@ -279,14 +283,6 @@ export class TraceRecorder {
     return { fate: "filtered" };
   }
 }
-
-const ZERO: Usage = {
-  inputTokens: 0,
-  outputTokens: 0,
-  reasoningTokens: 0,
-  cachedTokens: 0,
-  costUsd: 0,
-};
 
 function findingFields(
   f: Finding,

@@ -1,4 +1,3 @@
-import { parseArgs } from "node:util";
 import { errorMessage, isOcraError } from "@open-cr-agent/core";
 import { defaultCloudDeps } from "./cloud/deps.js";
 import { FIX_USAGE, fixCommand } from "./commands/fix.js";
@@ -18,9 +17,11 @@ import type { ReviewDeps } from "./commands/review/deps.js";
 import { BUILTIN_RUNTIMES } from "./commands/review/runtimes.js";
 import { BUILTIN_PLUGINS, reviewCommand } from "./commands/review.js";
 import { parseServeArgs, SERVE_USAGE, serveCommand } from "./commands/serve.js";
+import { SHIP_USAGE, shipCommand } from "./commands/ship.js";
 import { STACK_USAGE, stackCommand } from "./commands/stack.js";
 import { EXIT } from "./io/exit.js";
 import type { Output } from "./io/output.js";
+import { parseArgs } from "./io/parse-args.js";
 import { forTerminal } from "./io/terminal.js";
 import { UsageError } from "./io/usage-error.js";
 import { defaultNpm } from "./plugins/npm.js";
@@ -39,10 +40,11 @@ Commands:
   memory      Remember findings the team accepts (run "ocra memory --help")
   learn       Draft the team's learnings from its fix commits (run "ocra learn --help")
   stack       Keep a stack of pull or merge requests (run "ocra stack --help")
-  reply       Answer a comment that mentions @ocra on a pull or merge request (run "ocra reply --help")
+  reply       Answer a comment that mentions @ocra-cloud on a pull or merge request (run "ocra reply --help")
   generate    Commit tests or docstrings for a pull or merge request's changes (run "ocra generate --help")
   fix         Write a checked fix for one finding a review reported (run "ocra fix --help")
   mend        Run one round of the fix loop over accepted findings (run "ocra mend --help")
+  ship        Take the current branch to ready to merge, beta (run "ocra ship --help")
   metrics     Counts over past reviews: runs, cost, findings, per reviewer (run "ocra metrics --help")
   plugins     Allow plugins your ocra Cloud settings name on this machine (run "ocra plugins --help")
   login       Sign in to ocra Cloud (in development; run "ocra login --help")
@@ -64,6 +66,7 @@ export function defaultDeps(): ReviewDeps {
     sessionKey: () => sessionKey(process.env),
     now: Date.now,
     heartbeatMs: 30_000,
+    ...(process.stdin.isTTY ? { keys: process.stdin } : {}),
     onInterrupt(handler) {
       let signals = 0;
       const listener = () => {
@@ -152,6 +155,15 @@ export async function run(
       return await mendCommand(rest, { out, err }, deps);
     } catch (error) {
       if (error instanceof UsageError) err.write(`${error.message}\n\n${MEND_USAGE}`);
+      else err.write(failure(error));
+      return EXIT.error;
+    }
+  }
+  if (command === "ship") {
+    try {
+      return await shipCommand(rest, { out, err }, deps);
+    } catch (error) {
+      if (error instanceof UsageError) err.write(`${error.message}\n\n${SHIP_USAGE}`);
       else err.write(failure(error));
       return EXIT.error;
     }

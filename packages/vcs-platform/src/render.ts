@@ -1,5 +1,6 @@
 import {
   type CoverageEntry,
+  clip,
   coverageGaps,
   type Finding,
   type IncompleteEnding,
@@ -10,9 +11,11 @@ import {
   type Severity,
   type Verification,
 } from "@open-cr-agent/core";
+import { whollyUnreviewedCount } from "@open-cr-agent/core/internal";
 import { byline } from "./byline.js";
 import { incompleteNotes } from "./incomplete-notes.js";
 import { safeMarkdown } from "./neutralize.js";
+import { standingLine } from "./standing.js";
 import { type ReviewState, SUMMARY_MARKER, writeState } from "./state.js";
 import { type SuggestionFence, suggestionBlock } from "./suggestion.js";
 
@@ -42,8 +45,8 @@ const VERIFICATION: Record<Verification, string> = {
 
 // A run that reviewed nothing has no verdict to announce, and one that missed
 // files or could not verify a critical finding says so next to its verdict.
-function headline(report: ReviewReport): string {
-  if (coverageGaps(report).nothingReviewed) return "⏸️ Not reviewed";
+function headline(report: ReviewReport, nothingReviewed: boolean): string {
+  if (nothingReviewed) return "⏸️ Not reviewed";
   const overridden =
     report.verdict === "significant_concerns" && report.changeRequest.override
       ? " · overridden"
@@ -63,7 +66,7 @@ function overrideNote(report: ReviewReport, text: PlatformText): string[] {
   }
   return [
     "",
-    `Someone with ${text.authority} other than the author can let this commit pass by commenting \`@ocra override ${report.changeRequest.headSha} <reason>\`.`,
+    `Someone with ${text.authority} other than the author can let this commit pass by commenting \`@ocra-cloud override ${report.changeRequest.headSha} <reason>\`.`,
   ];
 }
 
@@ -116,10 +119,6 @@ export const FINDING_MARKER = /<!-- ocra:finding ([0-9a-f]{16}) -->/;
 
 const MAX_EVIDENCE_ITEMS = 5;
 const MAX_EVIDENCE_CHARS = 300;
-
-function clip(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
-}
 
 // What a finding is and how far to trust it, least surprising first.
 function notes(f: Finding): string {
@@ -184,18 +183,20 @@ export function renderSummary({
   text,
   unattributed = 0,
 }: SummaryInput): string {
+  const gaps = coverageGaps(report);
+  const missed = whollyUnreviewedCount(gaps);
   const lines = [
-    ...verdictSection(report, text),
+    ...verdictSection(report, text, gaps.nothingReviewed),
     ...scopeNote(report),
-    ...walkthroughSection(report.walkthrough),
+    ...incompleteNotes(report, text, gaps.incomplete, missed),
     ...mergeChecksSection(report.mergeChecks),
-    ...incompleteNotes(report, text),
-    ...unattributedNote(unattributed),
     ...outsideDiff(report, commented),
     ...heldInline(report, commented),
-    ...memoryNotes(report.remembered),
     ...rereviewSections(report.rereview),
-    ...coverageAndCost(report),
+    ...unattributedNote(unattributed),
+    ...memoryNotes(report.remembered),
+    ...walkthroughSection(report.walkthrough),
+    ...coverageAndCost(report, missed),
   ];
   const markdown = lines.join("\n");
   const footer = `\n\n${writeState(state)}`;
@@ -205,35 +206,29 @@ export function renderSummary({
   );
 }
 
-// The heading, the judge's summary and one line of counts: what the review
-// found is said once, and the findings themselves are on the diff.
-function verdictSection(report: ReviewReport, text: PlatformText): string[] {
+// The heading, whether anything blocks, then the judge's summary: what the
+// merge waits on is answered before anything is explained, and the findings
+// themselves are on the diff.
+function verdictSection(
+  report: ReviewReport,
+  text: PlatformText,
+  nothingReviewed: boolean,
+): string[] {
   const summary = report.summary.trim();
   return [
     SUMMARY_MARKER,
-    `## ${byline(report.agent)} review · ${headline(report)}`,
-    ...(summary === "" ? [] : ["", safeMarkdown(summary, { startsLine: true })]),
-    ...overrideNote(report, text),
+    `## ${byline(report.agent)} review · ${headline(report, nothingReviewed)}`,
     "",
-    countsLine(report),
+    standingLine(report, nothingReviewed),
+    ...overrideNote(report, text),
+    ...(summary === "" ? [] : ["", safeMarkdown(summary, { startsLine: true })]),
   ];
-}
-
-function countsLine(report: ReviewReport): string {
-  const counts = (["critical", "warning", "suggestion"] as const).flatMap((severity) => {
-    const n = report.findings.filter((f) => f.severity === severity).length;
-    return n === 0 ? [] : [`${n} ${severity}${n === 1 ? "" : "s"}`];
-  });
-  const tier = `risk tier \`${report.tier}\``;
-  return counts.length === 0
-    ? `Risk tier \`${report.tier}\``
-    : `**${counts.join(", ")}** · ${tier}`;
 }
 
 const MAX_LISTED_FILES = 10;
 
-// The overview is read first; the file groups and the diagram are there for
-// whoever wants them before the diff, so they are folded.
+// After what the review found: the overview describes the change, and the
+// file groups and the diagram are folded for whoever wants them before the diff.
 function walkthroughSection(walkthrough: ReviewReport["walkthrough"]): string[] {
   if (!walkthrough) return [];
   const files = walkthrough.groups.reduce((n, g) => n + g.files.length, 0);
@@ -299,7 +294,7 @@ function unattributedNote(unattributed: number): string[] {
   if (unattributed <= 0) return [];
   return [
     "",
-    `${unattributed} resolved thread(s) of ocra's did not dismiss their finding: nothing says who resolved them, as when a push resolves outdated threads. To dismiss a finding, answer its thread with \`@ocra dismiss\` or "won't fix".`,
+    `${unattributed} resolved thread(s) of ocra's did not dismiss their finding: nothing says who resolved them, as when a push resolves outdated threads. To dismiss a finding, answer its thread with \`@ocra-cloud dismiss\` or "won't fix".`,
   ];
 }
 
@@ -421,7 +416,7 @@ function openList(title: string, intro: string, findings: readonly PriorFinding[
   ];
 }
 
-function coverageAndCost(report: ReviewReport): string[] {
+function coverageAndCost(report: ReviewReport, missed: number): string[] {
   const unfinished = report.coverage.filter(isUnfinished);
   const count = (status: string) => report.coverage.filter((c) => c.status === status).length;
   const partly = count("incomplete");
@@ -432,11 +427,20 @@ function coverageAndCost(report: ReviewReport): string[] {
     "",
     "<details><summary>Coverage and cost</summary>",
     "",
-    `${count("reviewed")} reviewed${partly > 0 ? ` · ${partly} partly reviewed` : ""} · ${count("unchanged")} unchanged since the last review · ${unfinished.length - partly} not reviewed · ${count("excluded")} excluded · ${inputTokens} in / ${outputTokens} out tokens · $${costUsd.toFixed(4)}${spendLimitNote(report)} · run ${codeSpan(report.runId)}`,
+    `${count("reviewed")} reviewed${partly > 0 ? ` · ${partly} partly reviewed` : ""} · ${count("unchanged")} unchanged since the last review · ${missed} not reviewed · ${count("excluded")} excluded · ${inputTokens} in / ${outputTokens} out tokens · $${costUsd.toFixed(4)}${spendLimitNote(report)} · run ${codeSpan(report.runId)}`,
     ...unfinished.map((c) => `- ${unfinishedLabel(c)}: ${codeSpan(c.path)}`),
+    ...analyzerLines(report.analyzerEvidence ?? []),
     "",
     "</details>",
   ];
+}
+
+// The tool's name and version come from its log, which the change can shape.
+function analyzerLines(used: NonNullable<ReviewReport["analyzerEvidence"]>): string[] {
+  return used.map(
+    (u) =>
+      `- ${codeSpan([u.tool, u.version].filter(Boolean).join(" "))} gave the reviewers ${u.results} result(s) to check`,
+  );
 }
 
 const PARTLY: Record<IncompleteEnding, string> = {

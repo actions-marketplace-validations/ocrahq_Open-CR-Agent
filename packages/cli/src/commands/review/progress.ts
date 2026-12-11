@@ -1,4 +1,5 @@
 import type { Finding, ReviewEvent } from "@open-cr-agent/core";
+import { squeeze } from "@open-cr-agent/core";
 import type { Output } from "../../io/output.js";
 import { forTerminal } from "../../io/terminal.js";
 
@@ -62,14 +63,19 @@ function describe(event: ReviewEvent): string | undefined {
       const settled = event.kept.filter((f) => event.settled.includes(f.id));
       if (settled.length === 0) return undefined;
       return settled
-        .map(
-          (f) =>
-            `Confirmed: ${f.severity} · ${f.file}${lineOf(f)} · ${f.title.replace(/\s+/g, " ")}`,
-        )
+        .map((f) => `Confirmed: ${f.severity} · ${f.file}${lineOf(f)} · ${squeeze(f.title)}`)
         .join("\n[ocra] ");
     }
-    case "verification_finished":
-      return `Verified ${event.checked} finding(s)${event.refuted.length > 0 ? `, dropped ${event.refuted.length} that the code disproves` : ""}`;
+    case "verification_finished": {
+      const { refuted, recalibrated } = event;
+      const dropped =
+        refuted.length > 0 ? `, dropped ${refuted.length} that the code disproves` : "";
+      const lowered =
+        recalibrated.length > 0
+          ? `, lowered ${recalibrated.length} critical one(s) to warning`
+          : "";
+      return `Verified ${event.checked} finding(s)${dropped}${lowered}`;
+    }
     case "judge_finished": {
       const j = event.judgement;
       const changes = j

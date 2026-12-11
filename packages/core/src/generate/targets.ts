@@ -1,5 +1,7 @@
 import type { FileDiff } from "../domain.js";
-import { isTestFile, type Language, languageOf } from "./languages.js";
+import { isTestFile } from "../review/reviewers/scopes.js";
+import { compareText } from "../text.js";
+import { type Language, languageOf } from "./languages.js";
 
 export type GenerateKind = "tests" | "docstrings";
 
@@ -36,7 +38,7 @@ export function generationTargets(
       return [{ diff, language, executable: mode === "100755" }];
     })
     .sort(
-      (a, b) => b.diff.additions - a.diff.additions || a.diff.newPath.localeCompare(b.diff.newPath),
+      (a, b) => b.diff.additions - a.diff.additions || compareText(a.diff.newPath, b.diff.newPath),
     );
   return {
     targets: candidates.slice(0, MAX_TARGETS),

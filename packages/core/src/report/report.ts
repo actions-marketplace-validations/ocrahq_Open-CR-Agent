@@ -19,7 +19,8 @@ import type { MergeCheckResult } from "../merge-checks/merge-check.js";
 import type { AnalyzerEvidenceUse } from "../sarif/evidence.js";
 import type { ExclusionReason } from "../select/select.js";
 import type { LinkedTaskUse } from "../task/linked-task.js";
-import type { RefutedFinding } from "../verify/verify.js";
+import { clip } from "../text.js";
+import type { Recalibration, RefutedFinding } from "../verify/verify.js";
 import type { Walkthrough } from "../walkthrough/walkthrough.js";
 import type { InlineSelection } from "./inline.js";
 import type { RunProvenance } from "./provenance.js";
@@ -67,6 +68,13 @@ export function coverageGaps(run: {
   return { notReviewed, nothingReviewed: notReviewed > 0 && !reviewed, incomplete };
 }
 
+export function whollyUnreviewedCount({
+  notReviewed,
+  incomplete,
+}: ReturnType<typeof coverageGaps>): number {
+  return notReviewed - Object.values(incomplete).reduce((sum, count) => sum + count, 0);
+}
+
 const REFUSED: Record<QuotaStop, string> = {
   daily_limit: "a daily limit was reached",
   rate_limit: "a rate limit outlasted the run's waits",
@@ -99,8 +107,7 @@ export function nothingReviewedSummary(
   }
   const error = failed.find((t) => t.error !== undefined)?.error;
   if (error !== undefined) {
-    const quoted = error.length > MAX_QUOTED_ERROR ? `${error.slice(0, MAX_QUOTED_ERROR)}…` : error;
-    return `${NOTHING_REVIEWED}: ${failed.length} review task(s) failed. The first error: ${quoted}`;
+    return `${NOTHING_REVIEWED}: ${failed.length} review task(s) failed. The first error: ${clip(error, MAX_QUOTED_ERROR)}`;
   }
   return `${NOTHING_REVIEWED}: no reviewer covered or finished any selected file.`;
 }
@@ -300,7 +307,13 @@ export type ReviewEvent =
       refuted: string[];
       settled: string[];
     }
-  | { type: "verification_finished"; checked: number; refuted: RefutedFinding[] }
+  // recalibrated: critical findings Verify lowered (ADR-0088).
+  | {
+      type: "verification_finished";
+      checked: number;
+      refuted: RefutedFinding[];
+      recalibrated: Recalibration[];
+    }
   | { type: "judge_finished"; verdict: Verdict; judgement?: JudgeDecisions }
   | { type: "run_finished"; report: ReviewReport };
 

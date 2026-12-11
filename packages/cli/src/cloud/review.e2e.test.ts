@@ -85,6 +85,60 @@ const sharing = {
 };
 
 describe("prepareCloudReview", () => {
+  it("uses the configured origin for identity even when Git rewrites it for transport", async () => {
+    const origin = "https://forge.example/org/repo";
+    const r = repos.create({ origin });
+    r.git("config", "url.https://mirror.example/.insteadOf", "https://forge.example/");
+    r.git("remote", "set-url", "--add", "origin", "https://other.example/org/repo");
+    expect(r.git("remote", "get-url", "origin")).toBe("https://mirror.example/org/repo");
+
+    const m = machine(sharing);
+    expect(await prepareCloudReview(r.dir, m.deps, () => {})).toMatchObject({
+      repository: origin,
+      repoHash: await repoHash(origin, m.credentialsPath, SALT),
+    });
+  });
+
+  it("expands shorthand origins before computing the repository identity", async () => {
+    const r = repos.create({ origin: "gh:org/repo" });
+    const origin = "https://github.com/org/repo";
+    r.git("config", "url.https://github.com/.insteadOf", "gh:");
+    expect(r.git("remote", "get-url", "origin")).toBe(origin);
+
+    const m = machine(sharing);
+    expect(await prepareCloudReview(r.dir, m.deps, () => {})).toMatchObject({
+      repository: origin,
+      repoHash: await repoHash(origin, m.credentialsPath, SALT),
+    });
+  });
+
+  it.each([
+    ["git@forge.example:", "https://forge.example/org/repo"],
+    ["git@localhost:", "https://localhost/org/repo"],
+    ["ssh://forge/", "https://forge/org/repo"],
+  ])("does not expand an explicit host in %s", async (prefix, identity) => {
+    const r = repos.create({ origin: `${prefix}org/repo` });
+    r.git("config", "url.https://mirror.example/.insteadOf", prefix);
+    expect(r.git("remote", "get-url", "origin")).toBe("https://mirror.example/org/repo");
+    expect(await originRepository(r.dir)).toBe(identity);
+  });
+
+  it("uses the first origin URL after Git clears earlier entries", async () => {
+    const r = repos.create({ origin: "https://forge.example/org/old" });
+    const origin = "https://forge.example/org/new";
+    r.git("config", "--add", "remote.origin.url", "");
+    r.git("config", "--add", "remote.origin.url", origin);
+    r.git("config", "--add", "remote.origin.url", "https://forge.example/org/alternate");
+    expect(r.git("remote", "get-url", "origin")).toBe(origin);
+    expect(await originRepository(r.dir)).toBe(origin);
+  });
+
+  it("uses the repository root if Git clears all origin URLs", async () => {
+    const r = repos.create({ origin: "https://forge.example/org/old" });
+    r.git("config", "--add", "remote.origin.url", "");
+    expect(await originRepository(r.dir)).toBe(r.dir);
+  });
+
   it("hashes with the account's salt, keeps it beside the credentials, and reads the memory", async () => {
     const root = repo();
     const m = machine(sharing);

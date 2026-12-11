@@ -1,7 +1,9 @@
+import { squeeze } from "@open-cr-agent/core";
 import { formatValue } from "./compare.js";
 import { countFunnel, FUNNEL_STAGES, type Funnel } from "./funnel.js";
 import { type GoldenCaseScore, type GoldenClaimScore, lacksClaimIds } from "./golden-score.js";
 import { mixedSetups, type ProvenanceSummary, provenanceWarnings } from "./provenance.js";
+import { mean as meanOf } from "./stats.js";
 
 // Many golden runs over time, grouped by series: how much the same setup
 // varies from run to run, and how two setups differ. Runs are often partial
@@ -211,7 +213,7 @@ function score(run: TrendRun & { cases: Record<string, GoldenCaseScore> }, ids: 
 export function stats(values: readonly number[]): Stats | undefined {
   const n = values.length;
   if (n === 0) return undefined;
-  const mean = values.reduce((s, v) => s + v, 0) / n;
+  const mean = meanOf(values);
   const result: Stats = { n, mean, min: Math.min(...values), max: Math.max(...values) };
   if (n > 1) result.sd = Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1));
   return result;
@@ -373,6 +375,6 @@ function judges(s: SeriesTrend): string[] {
 
 // Concerns are case text: one line, bounded, and no table breaks.
 export function concernCell(text: string): string {
-  const line = text.replace(/\s+/g, " ").replaceAll("|", "\\|").trim();
+  const line = squeeze(text).replaceAll("|", "\\|");
   return line.length > 80 ? `${line.slice(0, 77)}...` : line;
 }

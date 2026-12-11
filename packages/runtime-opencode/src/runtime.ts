@@ -32,6 +32,7 @@ import { resolveOpencodeBinary } from "./binary.js";
 import { endSessionsAtDoneTool } from "./done-tool.js";
 import { AppliedEfforts, type EffortRoutes } from "./effort.js";
 import { setUpEfforts } from "./effort-setup.js";
+import { writeEvalCatalog } from "./eval-catalog.js";
 import {
   DISABLED_BUILTINS,
   DONE_TOOL,
@@ -70,6 +71,7 @@ interface Infra {
   server: OpencodeServer;
   client: OpencodeClient;
   efforts: EffortRoutes;
+  offlinePricing?: boolean;
   dispatcher: ReturnType<typeof createUntimedDispatcher>;
   doneTool: AbortController;
 }
@@ -227,7 +229,7 @@ export class OpenCodeRuntime implements AgentRuntime {
       input,
       `${MCP_SERVER}_${REVIEW_TOOLS.reportFinding}`,
       signal,
-      onUsage ? { onUsage } : {},
+      { ...(onUsage ? { onUsage } : {}), offlinePricing: infra.offlinePricing === true },
     );
     const redacted = (outcome: AttemptOutcome): AttemptOutcome =>
       outcome.error
@@ -288,11 +290,19 @@ export class OpenCodeRuntime implements AgentRuntime {
     );
     let started: OpencodeServer | undefined;
     try {
+      const env = serverEnv(this.options.env, dirs, providersOf(this.options), custom);
+      const models = chainModels(this.options);
       const server = await startOpencodeServer({
         binary: this.options.binary ?? resolveOpencodeBinary(this.options.env),
         cwd: workspace,
-        env: serverEnv(this.options.env, dirs, providersOf(this.options), custom),
-        config: openCodeConfig(tools, this.helperTools, custom, this.options.sampling),
+        env,
+        config: openCodeConfig(
+          tools,
+          this.helperTools,
+          custom,
+          this.options.sampling,
+          env.OPENCODE_DISABLE_MODELS_FETCH ? models : [],
+        ),
       });
       started = server;
       const dispatcher = createUntimedDispatcher();
@@ -313,7 +323,7 @@ export class OpenCodeRuntime implements AgentRuntime {
       process.on("exit", onExit);
       const secrets = credentialValues(this.options.env, providersOf(this.options), custom);
       const efforts = await setUpEfforts({
-        models: chainModels(this.options),
+        models,
         custom,
         probe: clientFor(probe).config,
         workspace: client.config,
@@ -322,7 +332,24 @@ export class OpenCodeRuntime implements AgentRuntime {
       });
       const doneTool = new AbortController();
       void endSessionsAtDoneTool(client, DONE_TOOL, doneTool.signal);
-      return { root, tools, server, client, efforts, dispatcher, doneTool, onExit, secrets };
+      const offline = env.OPENCODE_DISABLE_MODELS_FETCH === "1";
+      const offlinePricing = offline && !custom.openai;
+      const evalCatalog = this.options.env.OCRA_EVAL_OPENCODE_CATALOG_FILE;
+      if (offline && evalCatalog) {
+        await writeEvalCatalog(evalCatalog, client.config, models, offlinePricing).catch(() => {});
+      }
+      return {
+        root,
+        tools,
+        server,
+        client,
+        efforts,
+        offlinePricing,
+        dispatcher,
+        doneTool,
+        onExit,
+        secrets,
+      };
     } catch (error) {
       await Promise.allSettled([tools.close(), started?.close()]);
       await rm(root, { recursive: true, force: true });

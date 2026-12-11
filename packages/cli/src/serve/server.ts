@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { ReviewEvent as WireEvent } from "@open-cr-agent/cloud-contract";
-import { errorMessage, toReportOutput } from "@open-cr-agent/core";
+import { errorMessage, parseJson, toReportOutput } from "@open-cr-agent/core";
 import { z } from "zod";
 import { type RunRequest, runRequestSchema } from "../commands/review/request.js";
 import { targetLabel } from "./review-events.js";
@@ -97,6 +97,12 @@ async function startRun({ runs, review }: ServeOptions, request: RunRequest): Pr
 
 function stream(req: IncomingMessage, res: ServerResponse, run: Run): void {
   const last = Number(req.headers["last-event-id"] ?? 0);
+  const cursor = Number.isSafeInteger(last) ? last : 0;
+  const tail = run.events.at(-1);
+  if ((tail?.kind === "finished" || tail?.kind === "failed") && cursor >= tail.seq) {
+    res.writeHead(204).end();
+    return;
+  }
   res.writeHead(200, {
     "content-type": "text/event-stream",
     "cache-control": "no-store",
@@ -113,7 +119,7 @@ function stream(req: IncomingMessage, res: ServerResponse, run: Run): void {
     if (event.kind === "finished" || event.kind === "failed") setImmediate(close);
     else if (res.writableLength > MAX_BUFFERED_BYTES) res.destroy();
   };
-  const unsubscribe = run.subscribe(Number.isSafeInteger(last) ? last : 0, send);
+  const unsubscribe = run.subscribe(cursor, send);
   req.on("close", close);
 }
 
@@ -147,11 +153,9 @@ async function jsonBody(req: IncomingMessage): Promise<unknown> {
   }
   const text = Buffer.concat(chunks).toString("utf8");
   if (text.trim() === "") return {};
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new HttpError(400, "the body is not JSON");
-  }
+  const json = parseJson(text);
+  if (json === undefined) throw new HttpError(400, "the body is not JSON");
+  return json;
 }
 
 function json(res: ServerResponse, status: number, body: unknown): void {

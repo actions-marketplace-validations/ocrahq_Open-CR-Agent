@@ -1,4 +1,3 @@
-import { parseArgs } from "node:util";
 import {
   GENERATE_KINDS,
   type GenerateKind,
@@ -8,12 +7,14 @@ import {
 import {
   addUsage,
   type CommitResult,
+  clip,
   emptyUsage,
   OcraError,
   type Usage,
 } from "@open-cr-agent/core";
 import { type Generated, generateChanges } from "@open-cr-agent/core/internal";
 import { EXIT } from "../io/exit.js";
+import { parseArgs } from "../io/parse-args.js";
 import { forTerminal } from "../io/terminal.js";
 import { UsageError } from "../io/usage-error.js";
 import { changeOf } from "./change-flags.js";
@@ -141,18 +142,14 @@ async function end(
     return {
       outcome: "nothing",
       commitSha: null,
-      reason: clip(why === "" ? "no changed source file to write for" : why),
+      reason: clip(why === "" ? "no changed source file to write for" : why, MAX_REASON_CHARS),
     };
   }
   if (dryRun) return { outcome: "dry_run", commitSha: null, reason: null };
   const written = await commit(generated.commit);
   return written.committed
     ? { outcome: "committed", commitSha: written.sha, reason: null }
-    : { outcome: written.outcome, commitSha: null, reason: clip(written.reason) };
-}
-
-function clip(text: string): string {
-  return text.length > MAX_REASON_CHARS ? `${text.slice(0, MAX_REASON_CHARS - 1)}…` : text;
+    : { outcome: written.outcome, commitSha: null, reason: clip(written.reason, MAX_REASON_CHARS) };
 }
 
 function said(result: GenerateResult): string {

@@ -91,6 +91,8 @@ export interface AgentTaskSpec {
     // (undocumented)
     effort?: Effort;
     // (undocumented)
+    firstAnswerUsuallyFinal?: boolean;
+    // (undocumented)
     models?: readonly string[];
     // (undocumented)
     modelTier: ModelTier;
@@ -255,6 +257,14 @@ export class ChainRunner {
 }
 
 // @public (undocumented)
+export interface ChangeAnalyzer {
+    // (undocumented)
+    analyze(files: readonly SourceFile[], signal: AbortSignal): Promise<SarifLog>;
+    // (undocumented)
+    name: string;
+}
+
+// @public (undocumented)
 export interface ChangeChecks {
     // (undocumented)
     failed: FailedCheck[];
@@ -323,6 +333,9 @@ export interface ChangeRequest {
     // (undocumented)
     title: string;
 }
+
+// @public (undocumented)
+export function clip(text: string, max: number): string;
 
 // @public (undocumented)
 export interface CodeMatch {
@@ -509,6 +522,9 @@ export type Env = Readonly<Record<string, string | undefined>>;
 
 // @public (undocumented)
 export function errorMessage(error: unknown): string;
+
+// @public (undocumented)
+export function estimateTokens(text: string | number): number;
 
 // @public (undocumented)
 export type ExclusionReason = z.infer<typeof exclusionReasonSchema>;
@@ -1032,6 +1048,9 @@ export type OutputFinding = ReportOutput["findings"][number];
 export type OutputPriorFinding = NonNullable<ReportOutput["rereview"]>["fixed"][number];
 
 // @public (undocumented)
+export function parseJson(text: string): unknown;
+
+// @public (undocumented)
 export function parseModel(model: string): ModelRef;
 
 // @public (undocumented)
@@ -1257,6 +1276,18 @@ export interface RateLimits {
 
 // @public (undocumented)
 export const readTools: readonly ToolDefinition[];
+
+// @public (undocumented)
+export interface Recalibration {
+    // (undocumented)
+    fingerprint: string;
+    // (undocumented)
+    from: Severity;
+    // (undocumented)
+    reason: string;
+    // (undocumented)
+    to: Severity;
+}
 
 // @public (undocumented)
 export interface ReferenceIndex {
@@ -1836,6 +1867,8 @@ export interface ReviewerDefinition {
     // (undocumented)
     category: string;
     // (undocumented)
+    firstAnswerUsuallyFinal?: boolean;
+    // (undocumented)
     id: string;
     // (undocumented)
     modelTier: ModelTier;
@@ -1957,6 +1990,7 @@ export type ReviewEvent = {
     type: "verification_finished";
     checked: number;
     refuted: RefutedFinding[];
+    recalibrated: Recalibration[];
 } | {
     type: "judge_finished";
     verdict: Verdict;
@@ -1996,6 +2030,8 @@ export interface ReviewMode {
 export interface ReviewOptions {
     // (undocumented)
     accountMemory?: readonly MemoryEntry[];
+    // (undocumented)
+    analyzers?: readonly ChangeAnalyzer[];
     // (undocumented)
     effort?: TierEfforts;
     // (undocumented)
@@ -2431,9 +2467,20 @@ export type SourcedRule = RepoRule & {
 };
 
 // @public (undocumented)
+export interface SourceFile {
+    // (undocumented)
+    path: string;
+    // (undocumented)
+    text: string;
+}
+
+// @public (undocumented)
 export class SpendLimitReached extends OcraError {
     constructor(maxCostUsd: number);
 }
+
+// @public (undocumented)
+export function squeeze(text: string): string;
 
 // @public (undocumented)
 export function startPlugins(plugins: readonly OcraPlugin[], options?: PluginHostOptions): Promise<PluginRegistry>;

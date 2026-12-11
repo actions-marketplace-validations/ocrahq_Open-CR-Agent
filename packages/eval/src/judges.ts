@@ -1,5 +1,11 @@
 import { setTimeout } from "node:timers/promises";
-import { errorMessage, proxiedFetch, withoutSecrets } from "@open-cr-agent/core";
+import {
+  errorMessage,
+  parseJson,
+  proxiedFetch,
+  squeeze,
+  withoutSecrets,
+} from "@open-cr-agent/core";
 import { isUnsafeCodePoint } from "@open-cr-agent/core/internal";
 import { z } from "zod";
 import type { SemanticJudge } from "./match.js";
@@ -221,6 +227,7 @@ export class OpenAICompatibleJudge implements SemanticJudge {
             Authorization: `Bearer ${this.config.apiKey}`,
           },
           body,
+          redirect: "error",
           signal: AbortSignal.timeout(this.timeoutMs),
         },
       );
@@ -239,12 +246,9 @@ export class OpenAICompatibleJudge implements SemanticJudge {
         ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
       };
     }
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
+    const json = parseJson(text);
+    if (json === undefined)
       return { ok: false, retryable: true, message: `answered without JSON: ${shown}` };
-    }
     const parsed = completionSchema.safeParse(json);
     if (!parsed.success)
       return { ok: false, retryable: true, message: `answered without a completion: ${shown}` };
@@ -271,7 +275,7 @@ function retryAfter(value: string | null): number | undefined {
 // Model and endpoint text reaches the terminal in error messages.
 function excerpt(text: string): string {
   let out = "";
-  for (const char of text.replace(/\s+/g, " ").trim().slice(0, 300))
+  for (const char of squeeze(text).slice(0, 300))
     out += isUnsafeCodePoint(char.codePointAt(0) ?? 0) ? "�" : char;
   return out;
 }

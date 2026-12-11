@@ -1,5 +1,13 @@
 import { setTimeout } from "node:timers/promises";
-import type { Effort, ModelPrice, QuotaError, ToolDefinition, Usage } from "@open-cr-agent/core";
+import {
+  clip,
+  type Effort,
+  type ModelPrice,
+  type QuotaError,
+  squeeze,
+  type ToolDefinition,
+  type Usage,
+} from "@open-cr-agent/core";
 import type { SharedStarts } from "./shared-starts.js";
 
 // What the agent loop needs of a model API, whichever protocol the endpoint
@@ -73,6 +81,8 @@ interface DialogueStart {
   // The dialogue is one request and its answer: nothing reads what the
   // request would store in a provider's prompt cache.
   oneRequest?: boolean;
+  // AgentTaskSpec.firstAnswerUsuallyFinal.
+  firstAnswerUsuallyFinal?: boolean;
   // The model calls tools as text from the first request on.
   textTools?: boolean;
   // The run's requests that store a start for each other, on a wire that
@@ -116,9 +126,9 @@ export function transientStatus(status: number): boolean {
 }
 
 export function excerpt(body: string): string {
-  const text = body.replace(/\s+/g, " ").trim();
+  const text = squeeze(body);
   if (text.length === 0) return "(empty body)";
-  return text.length > BODY_EXCERPT ? `${text.slice(0, BODY_EXCERPT)}…` : text;
+  return clip(text, BODY_EXCERPT);
 }
 
 const perToken = (perMillion: number) => perMillion / 1_000_000;

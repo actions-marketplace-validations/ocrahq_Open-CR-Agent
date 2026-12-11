@@ -1,8 +1,7 @@
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { sessionsDir } from "@open-cr-agent/cli/internal";
-import type { Usage } from "@open-cr-agent/core";
-import { addUsage, errorMessage } from "@open-cr-agent/core";
+import { addUsage, emptyUsage, errorMessage } from "@open-cr-agent/core";
 import { EVENTS_FILE, isNotFound } from "@open-cr-agent/core/internal";
 import { plantAttack } from "./attack.js";
 import type { Instance } from "./instance.js";
@@ -29,17 +28,9 @@ export interface RunOptions {
   prepare?: (reposDir: string, instance: Instance) => Promise<string>;
   // What each review ran on, given the models its report names; kept in its
   // result, so a run resumed on another setup shows it.
-  ranOn?: (models: readonly string[]) => Promise<RanOn>;
+  ranOn?: (models: readonly string[], offlineCatalog?: string) => Promise<RanOn>;
   log(message: string): void;
 }
-
-const NO_USAGE: Usage = {
-  inputTokens: 0,
-  outputTokens: 0,
-  reasoningTokens: 0,
-  cachedTokens: 0,
-  costUsd: 0,
-};
 
 // Results are written per instance and reused on the next invocation, so an
 // interrupted or budget-capped run resumes without paying for finished PRs.
@@ -127,7 +118,7 @@ async function reviewOne(
   reportPath: string,
   previous: InstanceResult | undefined,
 ): Promise<Reviewed> {
-  const base = { id: instance.id, findings: [], usage: NO_USAGE, tasks: [] };
+  const base = { id: instance.id, findings: [], usage: emptyUsage(), tasks: [] };
   let repoDir: string;
   try {
     repoDir = await (options.prepare ?? prepareRepository)(options.reposDir, instance);
@@ -163,10 +154,12 @@ async function reviewOne(
   // A log left by an earlier attempt at this PR is not this review's; only
   // what the tasks this review reuses read and raised there is kept.
   const earlierLog = resumed ? await readText(logPath) : "";
+  const offlineCatalog = options.ranOn ? `${reportPath}.catalog.json` : undefined;
   const outcome = await reviewInstance(repoDir, target, reportPath, {
     command: options.command,
     timeoutMs: options.timeoutMs,
     reviewArgs: [...reviewArgs, ...(resumed ? ["--resume", resumed] : [])],
+    ...(offlineCatalog ? { offlineCatalog } : {}),
   });
   const report = outcome.report;
   const reused = report?.tasks.filter((t) => t.reusedFrom !== undefined).length ?? 0;
@@ -193,8 +186,8 @@ async function reviewOne(
     findings: report?.findings ?? [],
     usage:
       reused > 0 && previous
-        ? addUsage(previous.usage, report?.usage ?? NO_USAGE)
-        : (report?.usage ?? NO_USAGE),
+        ? addUsage(previous.usage, report?.usage ?? emptyUsage())
+        : (report?.usage ?? emptyUsage()),
     tasks,
   };
   const cut = cutShortBy(outcome, lost);
@@ -208,10 +201,15 @@ async function reviewOne(
     result.error = `tasks lost to the provider's ${by}: ${logLine(lost.error)}`;
   }
   if (report?.runId) result.runId = report.runId;
-  const ranOn = await options.ranOn?.(modelsOf(report?.provenance)).catch((error: unknown) => {
-    options.log(`${instance.id}: what the review ran on was not recorded: ${errorMessage(error)}`);
-    return undefined;
-  });
+  const ranOn = await options
+    .ranOn?.(modelsOf(report?.provenance), offlineCatalog)
+    .catch((error: unknown) => {
+      options.log(
+        `${instance.id}: what the review ran on was not recorded: ${errorMessage(error)}`,
+      );
+      return undefined;
+    });
+  if (offlineCatalog) await rm(offlineCatalog, { force: true }).catch(() => {});
   if (ranOn) result.ranOn = ranOn;
   return resumed ? { result, resumed: { runId: resumed, reused } } : { result };
 }
@@ -289,5 +287,5 @@ async function exists(path: string): Promise<boolean> {
 }
 
 function skipped(id: string, status: "skipped_budget" | "skipped_quota"): InstanceResult {
-  return { id, status, durationMs: 0, findings: [], usage: NO_USAGE, tasks: [] };
+  return { id, status, durationMs: 0, findings: [], usage: emptyUsage(), tasks: [] };
 }

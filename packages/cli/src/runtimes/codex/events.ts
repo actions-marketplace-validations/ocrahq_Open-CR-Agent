@@ -1,7 +1,9 @@
 import {
   type AttemptError,
   type AttemptOutcome,
+  emptyUsage,
   exploredBy,
+  parseJson,
   parseQuotaError,
   REVIEW_TOOLS,
   type ToolUse,
@@ -147,10 +149,6 @@ export function codexError(message: string): AttemptError {
   return quota ? { message, retryable: true, quota } : { message, retryable: true };
 }
 
-function emptyUsage(): Usage {
-  return { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedTokens: 0, costUsd: 0 };
-}
-
 // Codex counts cached input inside its input tokens; the engine counts it
 // apart. The account pays, not ocra, so the cost is 0.
 function addUsage(total: Usage, turn: z.output<typeof usageSchema> | undefined): Usage {
@@ -164,12 +162,4 @@ function addUsage(total: Usage, turn: z.output<typeof usageSchema> | undefined):
     cachedTokens: total.cachedTokens + cached,
     costUsd: 0,
   };
-}
-
-function parseJson(line: string): unknown {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return undefined;
-  }
 }

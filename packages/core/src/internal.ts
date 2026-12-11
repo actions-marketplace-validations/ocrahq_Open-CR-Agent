@@ -6,7 +6,15 @@ export { mapWithConcurrency } from "./agent/pool.js";
 export { AGENT_ROLES } from "./agent/settings.js";
 export { at } from "./at.js";
 export { parseUnifiedDiff } from "./diff/parse.js";
-export { RISK_TIERS, severitySchema, verificationSchema } from "./domain.js";
+export { markdownLines } from "./docs/markdown.js";
+export {
+  compareSeverity,
+  RISK_TIERS,
+  SEVERITIES,
+  severityAtLeast,
+  severitySchema,
+  verificationSchema,
+} from "./domain.js";
 export { errnoCode, isNotFound } from "./errors.js";
 export type { FileEdit } from "./generate/edits.js";
 export { shortHash } from "./hash.js";
@@ -25,6 +33,7 @@ export {
   serializeMemory,
 } from "./memory/memory.js";
 export { CHECK_LIMITS, logTail } from "./mend/checks.js";
+export { applyHunks } from "./mend/patch.js";
 export { type MendState, ROUND_STOPS } from "./mend/state.js";
 export { answerMention } from "./pipeline/answer.js";
 export { reviewContext } from "./pipeline/context.js";
@@ -52,7 +61,12 @@ export { previewReview, type ReviewPreview } from "./pipeline/preview.js";
 export { stableHash } from "./pipeline/provenance.js";
 export { newRunId } from "./pipeline/run-id.js";
 export { readReport } from "./report/read.js";
-export { nothingReviewedSummary, quotaNote, unconfirmedCriticals } from "./report/report.js";
+export {
+  nothingReviewedSummary,
+  quotaNote,
+  unconfirmedCriticals,
+  whollyUnreviewedCount,
+} from "./report/report.js";
 export { serializeOutput } from "./report/serialize.js";
 export { reconcile } from "./rereview/reconcile.js";
 export { CONTEXT_SOURCES, type ContextSource } from "./review/context-sources.js";
@@ -63,4 +77,5 @@ export {
 } from "./rules/repo-rules.js";
 export { EVENTS_FILE, REPORT_FILE } from "./session/jsonl.js";
 export { readResumedRun } from "./session/resume-read.js";
+export { compareText } from "./text.js";
 export { isUnsafeCodePoint } from "./unsafe-text.js";

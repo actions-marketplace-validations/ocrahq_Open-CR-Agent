@@ -1,14 +1,55 @@
+<div align="center">
+
+English | [简体中文](README.zh-CN.md)
+
+<img src="docs/images/logo.svg" width="96" height="96" alt="ocra logo">
+
 # ocra
 
-English · [简体中文](README.zh-CN.md)
-
-**ocra** is open-source AI code review for local changes, GitHub pull requests and GitLab merge requests. It runs in your CI with your own model key, or locally with your Codex sign-in, and is designed for changes you do not trust. Reviewers quote the code they mean, and a separate verifier checks their findings before ocra comments.
+**Code review agents that check before they comment. Open-source multi-agent AI code review built for untrusted pull requests.**
 
 [![npm](https://img.shields.io/npm/v/@open-cr-agent/cli?label=npm)](https://www.npmjs.com/package/@open-cr-agent/cli)
+[![GitHub stars](https://img.shields.io/github/stars/ocrahq/Open-CR-Agent?style=flat)](https://github.com/ocrahq/Open-CR-Agent/stargazers)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Node 22.19+](https://img.shields.io/badge/node-22.19%2B-lightgrey)](#quickstart)
+[![Live Demo](https://img.shields.io/badge/demo-app.ocracloud.com%2Fdemo-black)](https://app.ocracloud.com/demo)
 [![CI](https://github.com/ocrahq/Open-CR-Agent/actions/workflows/ci.yml/badge.svg)](https://github.com/ocrahq/Open-CR-Agent/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-> **Status:** early 0.x. CLI flags, configuration keys, exit codes and the report format are [contracts](docs/manual/en/stability.mdx) and change only with notice; prompts and review quality still move ([measured quality](docs/manual/en/quality.mdx)). [Website](https://ocracloud.com) · [Manual](https://ocracloud.com/docs) · [中文手册](https://ocracloud.com/zh/docs)
+[**Try Live Demo**](https://app.ocracloud.com/demo) · [Website](https://ocracloud.com) · [Manual](https://ocracloud.com/docs) · [Quickstart](#quickstart) · [Ways to run](#ways-to-run-ocra) · [Why ocra](#why-ocra) · [How it works](#how-it-works) · [In CI](#in-ci) · [Security](#security-model) · [Self-host](docs/manual/en/cloud.mdx#running-your-own-server)
+
+</div>
+
+<p align="center">
+  <a href="https://app.ocracloud.com/demo">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/finding-dark.webp">
+      <img src="docs/images/finding.webp" alt="ocra finding on src/auth/session.ts: isExpired() compares seconds with milliseconds, flagged as Critical with a verified committable fix." width="100%">
+    </picture>
+  </a>
+  <br><sub>A verified critical finding and committable fix from a recorded example run (sample repository data). <a href="https://app.ocracloud.com/demo">Replay the live review stream in your browser — no sign-in or API key required →</a></sub>
+</p>
+
+**ocra** reviews local changes, GitHub pull requests and GitLab merge requests — built for untrusted pull requests, including forks. Read-only reviewers quote the exact code behind each finding, a verifier checks the evidence, and code anchors comments and computes the verdict. Run it locally with your own model key or Codex sign-in, in GitHub Actions / GitLab CI, or with [self-hosted Ocra Cloud](docs/manual/en/cloud.mdx#running-your-own-server).
+
+With Node.js 22.19+ and Git, preview a review plan on uncommitted changes (selected files, reviewer tasks and estimated input cost — no model call):
+
+```bash
+npx @open-cr-agent/cli review --plan
+```
+
+> **Status:** early 0.x. CLI flags, configuration keys, exit codes and the report format are [contracts](docs/manual/en/stability.mdx) and change only with notice; prompts and review quality still move ([measured quality](docs/manual/en/quality.mdx)).
+
+## Ways to run ocra
+
+The engine, CLI and GitHub Action work without an ocra account. [Ocra Cloud](docs/manual/en/cloud.mdx) is optional — self-host it with Docker Compose (Node + Postgres or SQLite) or try the login-free [Live Demo](https://app.ocracloud.com/demo) first.
+
+| Option | Best for | Setup |
+|---|---|---|
+| **CLI (`@open-cr-agent/cli`)** | Local pre-push reviews, scripting, or coding agents (`ocra mcp`, `ocra serve`) | No account needed. Run with your own model key or your local [Codex sign-in](docs/manual/en/installation.mdx#with-codex) |
+| **GitHub Action / GitLab CI** | Running reviews on your own CI runners with SARIF export and fork-safe workflows | No account needed. Generate workflows with `ocra init --github` or follow the [GitLab guide](docs/manual/en/gitlab.mdx) |
+| **[Self-hosted Ocra Cloud](docs/manual/en/cloud.mdx#running-your-own-server)** *(Docker Compose)* | Teams wanting a PR inbox, walkthroughs, committable fixes, pre-merge checks, Ship mode (beta), code-graph impact rail and GitHub/GitLab auto-review on their own infrastructure | Docker Compose with Postgres (or SQLite for a trial), your own model endpoints/keys and SSO or GitHub/GitLab sign-in. Preview the UI first in the login-free [Live Demo](https://app.ocracloud.com/demo) |
+
+A hosted early-access preview also runs at [app.ocracloud.com](https://app.ocracloud.com) (BYOK, shared free-tier quotas); for team or production use, run the CLI/CI directly or self-host Ocra Cloud.
 
 ## Why ocra
 
@@ -19,15 +60,35 @@ English · [简体中文](README.zh-CN.md)
 - **Cost and coverage are visible.** A spend limit stops starting tasks, and the report names what was left unreviewed. The next incremental review picks up unfinished files. Each run reports the token usage and cost available from its runtime.
 - **Built to be embedded and measured.** A versioned JSON report ([schema](docs/schema/report.v1.json)), [SARIF 2.1.0](docs/manual/en/github.mdx) out for code scanning and in from Semgrep, CodeQL and other analyzers, a public `review()` entry, and quality numbers published with their limits.
 
-The CLI and GitHub Action need no ocra account. [ocra Cloud](docs/manual/en/cloud.mdx) is optional: use its console to review and merge pull requests, or let its GitHub app run reviews for enrolled repositories instead of running a workflow yourself.
+## Self-hosted console (Ocra Cloud)
+
+Pair the engine with [self-hosted Ocra Cloud](docs/manual/en/cloud.mdx#running-your-own-server) (Docker Compose) to get a unified GitHub/GitLab PR inbox, walkthroughs, committable fixes, pre-merge checks, Ship mode (beta), review history and spend tracking on your own infrastructure — or explore the login-free [Live Demo](https://app.ocracloud.com/demo) in your browser.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/inbox-dark.webp">
+    <img src="docs/images/inbox.webp" alt="Ocra Cloud PR inbox showing pull requests grouped by Needs my review and My open PRs, with ocra verdict badges and keyboard navigation." width="100%">
+  </picture>
+  <br><sub>PR Inbox: grouped views, ocra verdicts, and keyboard navigation (sample data)</sub>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/reviews-dark.webp">
+    <img src="docs/images/reviews.webp" alt="Ocra Cloud Reviews history showing verdict counts, findings by severity, token usage and duration across repositories." width="100%">
+  </picture>
+  <br><sub>Reviews & cost history: verdicts, severity breakdown, tokens and duration (sample data)</sub>
+</p>
 
 ## How it works
 
 <!-- Diagrams: scripts/lib/diagrams.mjs, both languages; regenerate with node scripts/diagrams.mjs. -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/system-en-dark.svg">
-  <img alt="ocra CLI runs the core review pipeline. VCS adapters read local changes or read and publish to GitHub and GitLab. The direct and OpenCode runtimes call model endpoints; the Codex runtime uses the locally signed-in Codex CLI. ocra Cloud is optional." src="docs/images/system-en-light.svg">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/system-en-dark.svg">
+    <img alt="ocra CLI runs the core review pipeline. VCS adapters read local changes or read and publish to GitHub and GitLab. The direct and OpenCode runtimes call model endpoints; the Codex runtime uses the locally signed-in Codex CLI. ocra Cloud is optional." src="docs/images/system-en-light.svg">
+  </picture>
+</p>
 
 ```
  Ingest → Select → Triage → Bundle → Matrix → Execute → Anchor → Filter → Verify → Judge → [Fix] → Report
@@ -35,10 +96,12 @@ The CLI and GitHub Action need no ocra account. [ocra Cloud](docs/manual/en/clou
 
 Selection, reviewer assignment, anchoring and the verdict are decided in code. Models can help group large changes, investigate and verify findings, judge duplicates and severity, and propose fixes when enabled. GitHub and GitLab adapters can publish the resulting report.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/agents-en-dark.svg">
-  <img alt="The matrix assigns read-only review tasks by risk and scope. Code anchors findings by their quotes, a verifier checks the evidence, a judge deduplicates and calibrates severity, and code computes the verdict." src="docs/images/agents-en-light.svg">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/agents-en-dark.svg">
+    <img alt="The matrix assigns read-only review tasks by risk and scope. Code anchors findings by their quotes, a verifier checks the evidence, a judge deduplicates and calibrates severity, and code computes the verdict." src="docs/images/agents-en-light.svg">
+  </picture>
+</p>
 
 Full design: [architecture](docs/architecture.md) and [decision records](docs/adr/).
 
@@ -52,7 +115,7 @@ export GEMINI_API_KEY="your-key"     # or ANTHROPIC_API_KEY, OPENAI_API_KEY, OPE
 cd your-repository
 ocra init                            # .ocra/config.json with models for that key
 ocra review                          # uncommitted changes, including untracked files
-ocra init --github                   # also .github/workflows/ocra.yml, safe for forks, and ocra-commands.yml for @ocra comments
+ocra init --github                   # also .github/workflows/ocra.yml, safe for forks, and ocra-commands.yml for @ocra-cloud comments
 ```
 
 `ocra init` never replaces an existing file (`--force` does) and prints the next steps, such as `gh secret set` and `gh label create ocra-review` ([ocra init](docs/manual/en/cli.mdx#ocra-init)). Generating the comment workflow requires ocra 0.27.0 or later.
@@ -69,6 +132,7 @@ ocra review --max-cost-usd 2                 # a spend limit; the report says wh
 ocra review --format sarif --output out.sarif
 ocra review --import-sarif semgrep.sarif     # an analyzer's results on the change join the review
 ocra review --sarif-evidence eslint.sarif    # or reviewers see them as evidence and report what they confirm
+# or let ocra run Semgrep itself: { "analyzers": { "semgrep": true } } in .ocra/config.json
 ocra review --pr 42 --publish                # a GitHub pull request, posted as a review
 ocra review --mr 7 --publish                 # a GitLab merge request
 ```
@@ -77,7 +141,11 @@ The `direct` runtime installs without OpenCode, the optional default: 11 MB inst
 
 ## In CI
 
-**GitHub pull requests**, with the Action in [`action.yml`](action.yml): inline comments (as few as you set with a severity floor and a cap, `minInlineSeverity` and `maxInlineComments`; the rest go in the summary), one summary comment updated in place with a walkthrough of the change (files grouped in reading order, a sequence diagram when the flow needs one), the outcome of the team's pre-merge checks written in plain words (`mergeChecks`), the issues the pull request closes given to the reviewers as the task it was written for (also on GitLab), re-reviews of only what changed since the last push, a full one on a `@ocra review` comment, and an answer in the thread to an `@ocra` question from someone with write access (`ocra reply`, also on GitLab). On request, `ocra generate tests` or `ocra generate docstrings` adds one commit to the branch, on GitHub or GitLab: new test files beside the changed sources, or doc comments inserted in the changed lines, never changing an existing line and never running the repository's code ([CLI](docs/manual/en/cli.mdx#ocra-generate)).
+**GitHub pull requests** with [`action.yml`](action.yml):
+
+- **Focused comments & walkthrough:** inline comments capped by `minInlineSeverity` and `maxInlineComments` (the rest go in the summary), plus one summary comment updated in place with files grouped in reading order, a sequence diagram when the flow needs one, and plain-language pre-merge checks (`mergeChecks`).
+- **Context & incremental re-reviews:** linked issues the pull request closes are handed to reviewers as the task (also on GitLab); follow-up runs review only what changed since the last push, or run a full review on `@ocra-cloud review`.
+- **In-thread replies & generation:** `@ocra-cloud` questions from people with write access are answered in the thread (`ocra reply`, also on GitLab); on request, `ocra generate tests` or `ocra generate docstrings` adds one commit of new test files or doc comments without editing existing lines or running repo code ([CLI](docs/manual/en/cli.mdx#ocra-generate)).
 
 ```yaml
 # .github/workflows/ocra.yml
@@ -100,7 +168,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: ocrahq/Open-CR-Agent@c13507b6357ca73661d83f09a275d8aa49c4f688 # v0.26.0
+      - uses: ocrahq/Open-CR-Agent@78f17e6ed437b52c12116cffc07d21a111e42288 # v0.29.1
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 ```
@@ -125,7 +193,7 @@ Each run writes `events.jsonl`, `report.json` and `trace.json` (the run in time:
 
 CI must never read an incomplete review (`3`) as a pass. The verdict is advice from models that text in the change can sway: do not use it as a security gate.
 
-## Configuration
+## Configuration and workflows
 
 `.ocra/config.json` in the reviewed repository, read from the base commit on pull requests. `standard` models review code, `light` ones do helper work such as grouping files, `top` judges; a list is a failback chain (or set `OCRA_MODEL_TOP`, `OCRA_MODEL_STANDARD`, `OCRA_MODEL_LIGHT`):
 
@@ -153,10 +221,15 @@ Repository guidelines come from `AGENTS.md`; path-scoped rules from `.ocra/rules
 { "rules": [{ "path": "api/**", "rule": "Handlers must check tenant ownership." }] }
 ```
 
-Also: `extends` shares configuration over https; `depth` (`--depth quick|standard|deep`) sets how thorough a review is, as a preset of reviewers, effort, `ultra` and the inline floor under your own keys ([Configuration](docs/manual/en/configuration.mdx#depth)); `--config <file>` reads your own file instead of the repository's; `.ocra/learnings/*.md` holds what the team learned from past changes, and each task is given the ones that apply to its files, chosen without a model ([Rules](docs/manual/en/rules.mdx#ocralearnings)); `ocra learn mine` drafts them from the fix commits in your history, `ocra learn feedback` from the findings you accepted, or declined in a pull request's threads, `ocra learn import` from your postmortems and guidelines and `ocra learn remember` from `@ocra remember` notes on pull requests, one helper model call each, `ocra learn check` lists the learnings whose paths no longer match a file, and `--propose` opens them as a GitHub pull request or GitLab merge request that merges once its checks pass unless `learnings.requireReview` is set, and the Action's `learn` input runs them on a schedule or on a `@ocra remember` comment ([CLI](docs/manual/en/cli.mdx#ocra-learn)); `fixes: true` (or `--fixes`) proposes a fix for findings a local edit fixes, kept only if code finds it applies to the reviewed head, touches only the finding's lines and still parses, and posted as a committable suggestion ([How it works](docs/manual/en/how-it-works.mdx)); `ocra fix` writes such a fix for one finding a review already reported, printed and never committed, so ocra Cloud can offer one for a stored finding ([CLI](docs/manual/en/cli.mdx#ocra-fix)); `ocra mend` runs one round of the fix loop over the findings a person accepted: a fix each (one completion for a local edit, else on the `direct` runtime an agent task whose one `edit` tool writes to a copy of the head in memory), checked by a gate in code and a verifier call, printed or written as one unforced commit on the branch, with nothing from the repository run and caps per finding, per change and in spend, with `--checks` also over the checks that failed on the head, from the end of their logs, and with `--conflicts` first over the conflicts of merging the base branch, proposed or pushed as one merge commit, never a rebase ([CLI](docs/manual/en/cli.mdx#ocra-mend)); `ocra memory` stops reporting accepted findings; `ocra metrics` summarizes runs, cost and findings. `ocra login` / `logout` / `whoami` connect ocra Cloud (in development): your [account settings](docs/manual/en/configuration.mdx#account-settings) apply under the repository's configuration, never providers or plugins, and findings are uploaded only when the account opts in and the machine signed in while it did, secrets redacted first ([CLI](docs/manual/en/cli.mdx#ocra-login-ocra-logout-ocra-whoami)); such a review also relays its progress live, so the run can be shared to watch and comment on. Every key: [Configuration](docs/manual/en/configuration.mdx), [Rules](docs/manual/en/rules.mdx).
-`ocra mcp` lets a coding agent such as Claude Code, Cursor or Codex ask for a review over the Model Context Protocol, run as `ocra review` would ([ocra mcp](docs/manual/en/mcp.mdx)); `ocra serve` does the same over HTTP for editors and scripts ([ocra serve](docs/manual/en/serve.mdx)).
-`ocra stack` keeps a stack of small pull or merge requests, each based on the one below: it creates, restacks, submits and syncs them after a merge, squash merges included, and ocra Cloud shows the stack on the pull request page and merges it from the bottom ([CLI](docs/manual/en/cli.mdx#ocra-stack)).
-`ocra graph` writes the code graph of a commit, updated file by file, that `ocra review --graph` takes callers from; `--cloud` starts it from the graph a self-hosted ocra Cloud server keeps ([CLI](docs/manual/en/cli.mdx#ocra-graph)).
+Additional commands and options:
+
+- **Config & depth:** `extends` shares configuration over HTTPS; `depth` (`--depth quick|standard|deep`) presets reviewers, effort, `ultra` and inline floor under your own keys ([Configuration](docs/manual/en/configuration.mdx#depth)); `--config <file>` reads your own file instead of the repository's.
+- **Learnings & memory:** `.ocra/learnings/*.md` holds team learnings matched to files without a model ([Rules](docs/manual/en/rules.mdx#ocralearnings)); `ocra learn mine|feedback|import|remember` drafts them (with `check` to spot stale paths, `--propose` to open a PR/MR, and the Action's `learn` input for schedules or `@ocra-cloud remember` comments — [CLI](docs/manual/en/cli.mdx#ocra-learn)). `ocra memory` stops reporting accepted findings; `ocra metrics` summarizes runs, cost and findings.
+- **Fixes & Ship mode:** `fixes: true` (or `--fixes`) posts verified committable suggestions ([How it works](docs/manual/en/how-it-works.mdx)); `ocra fix` generates a fix for one reported finding ([CLI](docs/manual/en/cli.mdx#ocra-fix)); `ocra mend` runs a gated fix round over accepted findings, failed checks (`--checks`) or merge conflicts (`--conflicts`) as one unforced commit ([CLI](docs/manual/en/cli.mdx#ocra-mend)); `ocra ship` (beta) reviews a branch, fixes findings, opens a draft PR and iterates on failed checks and conflicts without approving, merging or force-pushing ([CLI](docs/manual/en/cli.mdx#ocra-ship)).
+- **Agents, editors, stacks & code graphs:** `ocra mcp` exposes reviews to Claude Code, Cursor and Codex over MCP ([ocra mcp](docs/manual/en/mcp.mdx)); `ocra serve` serves reviews over HTTP ([ocra serve](docs/manual/en/serve.mdx)); `ocra stack` manages stacked PRs/MRs and pairs with Ocra Cloud's bottom-up stack merge ([CLI](docs/manual/en/cli.mdx#ocra-stack)); `ocra graph` builds an incremental code graph for `ocra review --graph` (`--cloud` starts from a self-hosted Ocra Cloud graph — [CLI](docs/manual/en/cli.mdx#ocra-graph)).
+- **Ocra Cloud CLI connection:** `ocra login` / `logout` / `whoami` connect the CLI to a self-hosted or hosted Ocra Cloud instance: your [account settings](docs/manual/en/configuration.mdx#account-settings) apply under the repository's config (never providers or plugins), findings upload only when opted in with secrets redacted first, and runs relay progress live ([CLI](docs/manual/en/cli.mdx#ocra-login-ocra-logout-ocra-whoami)).
+
+Every key: [Configuration](docs/manual/en/configuration.mdx), [Rules](docs/manual/en/rules.mdx).
 
 ## Extending ocra
 
@@ -168,7 +241,7 @@ What ships is built on the same contracts anyone can implement:
 | `AgentRuntime` | How one isolated review task runs | OpenCode; `direct`, a tool loop over your declared endpoints |
 | Reviewer | Who reviews what, at which model tier | `correctness`, `security`, `performance`, `docs`, `agents-md` |
 | Rules and tools | Path-scoped instructions; read-only tools an agent may call | `.ocra/rules.json`, `.ocra/rules.md`; `read_file`, `read_diff`, `code_search`, `report_finding` |
-| Analyzers | Findings from non-model tools, as the SARIF 2.1.0 log a CI job hands over (`--import-sarif`), or the same results shown to the reviewers as evidence to confirm (`--sarif-evidence`); ocra runs no tool | tested with Semgrep's output |
+| Analyzers | Findings from non-model tools, as the SARIF 2.1.0 log a CI job hands over (`--import-sarif`), or the same results shown to the reviewers as evidence to confirm (`--sarif-evidence`). With `analyzers.semgrep`, ocra runs Semgrep itself on the reviewed files, with rules it ships and no network, as evidence | tested with Semgrep 1.188 |
 
 A plugin is a module with a name and lifecycle hooks:
 
@@ -181,7 +254,7 @@ export default {
 };
 ```
 
-Plugins run code, so they load only in local reviews, never on pull requests or under `--no-repo-config`; plugins named by an ocra Cloud account load only after `ocra plugins allow <name>@<version>`. [Plugins guide](docs/manual/en/plugins.mdx).
+Plugins run code, so they load only in local reviews, never on pull requests or under `--no-repo-config`; plugins named by an Ocra Cloud account load only after `ocra plugins allow <name>@<version>`. [Plugins guide](docs/manual/en/plugins.mdx).
 
 ocra is a library first: `review()` from `@open-cr-agent/core` runs the same pipeline from your own program; errors carry a stable code (`OcraError`), and each package's public API is recorded in [`etc/`](etc/) ([Embedding ocra](docs/manual/en/embedding.mdx)).
 
@@ -213,7 +286,7 @@ ocra aims to be the engine other review agents are built on: one shared `Finding
 | M7–M9 | On npm with provenance; untrusted-PR hardening; GitLab, SARIF, container image, declared providers (0.2.0) | built |
 | M5–M6 | A quality number that can decide changes; recall without losing precision | paused until model credit |
 | M10 | Contracts: a Finding specification, a public `review()` entry, a second runtime with a conformance suite, SARIF in | mostly built; the rest paused |
-| M14 | ocra Cloud ([ADR-0024](docs/adr/0024-ocra-cloud.md)): login, your own key behind a model gateway, a web console for pull requests and reviews, auto review through a GitHub App, account configuration, self-hosting ([manual](docs/manual/en/cloud.mdx)) | built and in active development; organizations and paid plans deferred |
+| M14 | Ocra Cloud ([ADR-0024](docs/adr/0024-ocra-cloud.md)): login, your own key behind a model gateway, self-hosted Docker Compose server, web console & [Live Demo](https://app.ocracloud.com/demo), GitHub App auto review, account configuration ([manual](docs/manual/en/cloud.mdx)) | built and in active development; organizations and paid plans deferred |
 | M11–M13 | Evidence (a nightly live test, per-reviewer numbers), operability (organization policy, run ids, metrics), external use | now: external use and recall (M11, M13), with `ocra init` for a one-command setup; operability paused |
 
 Plan, reasoning and what is deliberately not built: [roadmap](docs/roadmap.md).
@@ -255,6 +328,8 @@ ocra builds on two published designs: [Cloudflare's AI code review](https://blog
 - **Where OpenCodeReview fits better:** it runs inside coding agents such as Claude Code, Cursor and Codex and can use their model without a key of its own, ships as a single binary, supports Gerrit and GitFlic CI, and has been used at Alibaba's scale. ocra's quality numbers still come from small samples.
 
 ## Contributing and security
+
+Star ocra to bookmark it for your next review. To build a reviewer for your team, fork the repository and follow the [plugin guide](docs/manual/en/plugins.mdx). Reports of false positives and missed bugs help us improve the reviewers.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): what helps most, setup, and what is frozen until there is credit to measure it.
 - [SECURITY.md](SECURITY.md): report vulnerabilities privately, never in a public issue.
